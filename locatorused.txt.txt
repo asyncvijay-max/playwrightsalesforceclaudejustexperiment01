@@ -1,0 +1,13 @@
+Everything else is CSS, in three forms:
+
+Plain CSS:
+field wrappers: [data-target-selection-name="sfdc:RecordField.Account.Phone"]
+Save button: button[name="SaveEdit"]
+picklist trigger: button[role="combobox"]
+picklist option: lightning-base-combobox-item[data-value="Prospect"]
+Details tab: a[data-label="Details"]
+Details-tab field: records-record-layout-item[field-label="Phone"]
+duplicate warning: .forceFormPageError.slds-popover_warning
+CSS with Playwright's text extensions (:has-text(), :text-is()): for example lightning-button-menu button:has-text("Show more actions") and h2:text-is("New Account"). These aren't standard CSS; they only work in Playwright.
+CSS plus a text filter: .locator("button").filter({ hasText: exactText("Edit") }). The locator is CSS, and the exact text match is done by Playwright's filter() instead of :text-is(). As we found, :text-is() fails when Salesforce puts the text in an inner <span>.
+If you'd rather avoid the Playwright-only extensions, I can replace them with filter({ hasText }) too. Then every locator would be either plain CSS or the one XPath.

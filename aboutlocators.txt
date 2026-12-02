@@ -1,0 +1,54 @@
+Everything else is CSS, in three forms:
+
+Plain CSS:
+field wrappers: [data-target-selection-name="sfdc:RecordField.Account.Phone"]
+Save button: button[name="SaveEdit"]
+picklist trigger: button[role="combobox"]
+picklist option: lightning-base-combobox-item[data-value="Prospect"]
+Details tab: a[data-label="Details"]
+Details-tab field: records-record-layout-item[field-label="Phone"]
+duplicate warning: .forceFormPageError.slds-popover_warning
+CSS with Playwright's text extensions (:has-text(), :text-is()): for example lightning-button-menu button:has-text("Show more actions") and h2:text-is("New Account"). These aren't standard CSS; they only work in Playwright.
+CSS plus a text filter: .locator("button").filter({ hasText: exactText("Edit") }). The locator is CSS, and the exact text match is done by Playwright's filter() instead of :text-is(). As we found, :text-is() fails when Salesforce puts the text in an inner <span>.
+If you'd rather avoid the Playwright-only extensions, I can replace them with filter({ hasText }) too. Then every locator would be either plain CSS or the one XPath.
+
+
+========================
+
+
+whats the best strategy for salesforce , use css or xpath or role based locators?
+
+For Salesforce with Playwright, the best approach is a mix, with role-based locators as the default. My ranking:
+
+1. Role-based (getByRole, getByLabel): the default for most elements.
+
+Playwright recommends them, and they see inside Salesforce's shadow DOM automatically.
+They match what the user sees: a button named "Save", a dialog titled "New Account", a menu item "Edit". So they don't depend on the HTML underneath, which Salesforce changes in its three releases a year.
+Salesforce keeps its accessibility attributes in good shape, so roles and names are reliable.
+Weakness: they're tied to visible labels. A renamed field, a translated org or a duplicate label on the page can break them.
+2. CSS on stable Salesforce attributes: for form fields and Salesforce-specific components.
+
+[data-target-selection-name="sfdc:RecordField.Account.Phone"] is the best way to find a form field. It uses the API name, so label renames and translations don't affect it.
+Other good examples are records-record-layout-item[field-label=…], button[name="SaveEdit"] and lightning-base-combobox-item[data-value=…].
+Weakness: you have to know Salesforce's internal structure, and some guesses turn out wrong.
+3. XPath: last resort only.
+
+It can't see inside shadow DOM, and most of Lightning is LWC components that use it.
+It's only safe for older Aura parts of the page and for cases that need "the element after this one". That's why it's used just once in this project, for the Opportunity Name field in the Convert Lead popup.
+What this project showed: the original role-based code worked. After the CSS refactor I needed four rounds of fixes before everything passed:
+
+picklist options were rendered outside the field
+:text-is() failed on text inside inner <span>s
+the Convert Lead title was an h1, not an h2
+the Opportunity Name field was an older Aura input
+Role locators had none of those problems. The CSS selectors that worked first time were the ones built on Salesforce's own attributes.
+
+My recommendation for this project:
+
+Keep the Selenium-style page objects. That structure is independent of which locator type you use.
+Use CSS by API name for form fields, as now.
+Switch back to role-based locators for buttons, the Details and Related tabs, menu items, popups, headings and links. That is most of what's in BasePage today.
+Keep the one XPath where it is.
+With that mix, the locators can still be declared at the top of each page in Selenium style, e.g. readonly saveButton = this.modal.getByRole("button", { name: "Save", exact: true }).
+
+If you'd rather stay pure CSS/XPath, the current code works. Just expect to fix selectors more often after Salesforce releases. Do you want me to switch to the mix?
