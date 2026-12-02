@@ -1,6 +1,5 @@
 import { Page } from "@playwright/test";
-import { RecordPage } from "./RecordPage";
-import { DetailField } from "../components/DetailField";
+import { BasePage } from "./BasePage";
 
 export type OpportunityData = {
   name: string;
@@ -10,31 +9,37 @@ export type OpportunityData = {
   amount?: string;
 };
 
-export class OpportunityPage extends RecordPage {
+/** The Opportunity record page and its New popup. */
+export class OpportunityPage extends BasePage {
+  // ---- Locators: popup fields, by API name ----
+  private readonly NAME = "Opportunity.Name";
+  private readonly ACCOUNT = "Opportunity.AccountId";
+  private readonly CLOSE_DATE = "Opportunity.CloseDate";
+  private readonly STAGE = "Opportunity.StageName";
+  private readonly AMOUNT = "Opportunity.Amount";
+
   constructor(page: Page) {
     super(page, "Opportunity", "Opportunity");
   }
 
+  // ---- Actions ----
+
   async create(opportunity: OpportunityData) {
-    const popup = await this.openNew();
+    await this.openNew();
 
-    await popup.textField("Opportunity Name").fill(opportunity.name);
+    await this.fillText(this.NAME, opportunity.name);
     if (opportunity.accountName)
-      await popup.lookup("Account Name").select(opportunity.accountName);
-    await popup.dateField("Close Date").fill(opportunity.closeDate);
-    await popup.picklist("Stage").select(opportunity.stage);
-    if (opportunity.amount)
-      await popup.numberField("Amount").fill(opportunity.amount);
+      await this.selectLookup(this.ACCOUNT, opportunity.accountName);
+    await this.fillDate(this.CLOSE_DATE, opportunity.closeDate);
+    await this.selectPicklist(this.STAGE, opportunity.stage);
+    if (opportunity.amount) await this.fillNumber(this.AMOUNT, opportunity.amount);
 
-    await popup.save();
-    await this.toast.expectMessage(opportunity.name);
+    await this.saveModal();
+    await this.expectToast(opportunity.name);
   }
 
   /** On the Details tab: follows the Account Name link to the opportunity's account. */
   async openAccount(accountName: string) {
-    await this.openDetailsTab();
-    await new DetailField(this.page, "Account Name").root
-      .getByRole("link", { name: accountName, exact: true })
-      .click();
+    await this.openDetailLink("Account Name", accountName);
   }
 }

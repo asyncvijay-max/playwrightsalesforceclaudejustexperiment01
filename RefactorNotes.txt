@@ -1,0 +1,76 @@
+Specific pages (pattern, e.g. AccountPage)
+export class AccountPage extends BasePage {
+  // ---- Locators (by field API name) ----
+  private readonly NAME     = "Account.Name";
+  private readonly PHONE    = "Account.Phone";
+  private readonly WEBSITE  = "Account.Website";
+  private readonly TYPE     = "Account.Type";
+  private readonly INDUSTRY = "Account.Industry";
+
+  constructor(page: Page) { super(page, "Account", "Account"); }
+
+  // ---- Actions ----
+  async create(account: AccountData) { await this.openNew(); await this.fillText(this.NAME, account.name); … await this.saveModal(); await this.expectToast(account.name); }
+  async update(currentName: string, changes: Partial<AccountData>) { … }
+}
+ContactPage finds the compound name inside Contact.Name with input[name="firstName"] and input[name="lastName"]. Other fields are Contact.Email, Contact.Phone and the Contact.AccountId lookup. It keeps the static fullName(). In openAccount(), the Account Name link is records-record-layout-item[field-label="Account Name"] a:has-text().
+LeadPage finds Lead.Name (compound: salutation picklist, firstName, lastName), plus Lead.Company, Lead.Title, Lead.Email, Lead.Status and Lead.LeadSource. convert, expectConverted and openConvertedRecord delegate to LeadConvertPage.
+OpportunityPage finds Opportunity.Name, the Opportunity.AccountId lookup, the Opportunity.CloseDate date, the Opportunity.StageName picklist and Opportunity.Amount.
+LeadConvertPage has its own locators: the dialog, the Opportunity section, its expand button (aria-expanded), the Opportunity Name input, the Convert button, the success heading h2:has-text("Your lead has been converted") and record links. The convert dialog is not a record-edit form, so label-based CSS is used here.
+Tests
+Public method names and signatures stay the same (create, update, openDetailsTab, expectDetail, expectDetailDate, expectRelatedRecord, openRelatedRecord, openAccount, convert, expectConverted, openConvertedRecord, ContactPage.fullName). So the specs in tests/*.spec.ts and tests/e2e/ need no changes: if they pass unchanged, the refactor kept the behaviour. Only update the import if a spec imports something that moved (none do today).
+
+Selector verification (during implementation)
+The exact Salesforce attribute names are written from knowledge of Lightning's DOM and must be confirmed in the org before relying on them. These are: modal button names, data-value on picklist items, the firstName/lastName/salutation input names, the tab data-label, and the toast class. Check each one against the live org with npx playwright test --debug or Playwright Inspector's "Pick locator", and adjust before moving to the next page. Keep the existing ⚠ confirm in your org comments where a selector depends on the org.
+
+Verification
+npx tsc --noEmit: the project compiles, and no file imports src/components.
+rg "getByRole|getByLabel|getByText" src/: no matches (tests/auth.setup.ts is intentionally kept as is).
+Run in this order, fixing selectors as they fail: npx playwright test --project=smoke (account, contact, opportunity), then --project=e2e, then --project=chromium (adds create-lead, edit-account, convert-lead).
+npx playwright test --project=api still passes, and git diff --stat shows no changes under api/, tests/auth.setup.ts or playwright.config.ts.
+
+==
+
+Yes, it's possible, and I've done the refactor, but none of it has been run yet. This checkout has no node_modules, so I couldn't type-check it or run a test. Several of the new selectors are educated guesses about Salesforce's page structure and need checking against your org.
+
+What changed (all under src/):
+
+New BasePage.ts: all the shared steps:
+
+opening the New and Edit popups, Save and Cancel
+filling text, number and date fields
+picking picklist values and lookup records
+running actions from the record's action buttons or "Show more actions" menu (Edit, Convert…)
+checking the confirmation message, the Details and Related tabs, and related lists
+It also holds the common locators.
+
+Account, Contact, Lead and Opportunity pages: each now lists its own field locators at the top by field API name (e.g. Account.Phone becomes [data-target-selection-name="sfdc:RecordField.Account.Phone"]), followed by its actions.
+
+New LeadConvertPage.ts: replaces the old LeadConvertDialog. The Convert Lead popup has no field API names, so it finds fields by their label text instead.
+
+Deleted: src/components/ (all 11 files) and RecordPage.ts, which was merged into BasePage.
+
+Selectors: all are CSS and none use role-based lookups. There's no XPath, because CSS covered every case and XPath can't see inside Salesforce's shadow DOM.
+
+Left alone:
+
+Test specs: method names and signatures are the same, so none needed changes. If they pass as they are, the refactor didn't change behaviour.
+Out of scope: tests/auth.setup.ts (it still finds the App Launcher by role, as part of login), everything under api/, and playwright.config.ts.
+Most likely to need fixing, each marked ⚠ confirm in your org in the code:
+
+Save and Cancel buttons found by button[name="SaveEdit"] and button[name="CancelEdit"]
+picklist values found by data-value
+the inputs inside the compound Name field found by input[name="firstName"] and input[name="lastName"], including Lead's Salutation picklist
+the Details and Related tabs found by a[data-label=...]
+related-list headings found by h2 span[title=...]
+in the Convert Lead popup: the section expand buttons and the Opportunity Name field
+To test it:
+
+npm ci
+npx playwright test --project=smoke. This covers account, contact and opportunity creation. Fix any failing selectors with --debug and the Playwright Inspector's "Pick locator".
+--project=e2e, then --project=chromium for the lead, edit-account and convert-lead tests.
+These tests save real records in your org, as they did before. If you want, I can install the packages and run the smoke tests myself.
+
+git status also shows an untracked RefactorNotes.txt at the repo root. I didn't create it and haven't touched it. Nothing is committed yet.
+
+===

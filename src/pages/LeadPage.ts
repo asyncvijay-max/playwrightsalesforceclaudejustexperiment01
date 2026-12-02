@@ -1,7 +1,6 @@
 import { Page } from "@playwright/test";
-import { RecordPage } from "./RecordPage";
-import { ActionMenu } from "../components/ActionMenu";
-import { LeadConvertDialog } from "../components/LeadConvertDialog";
+import { BasePage } from "./BasePage";
+import { LeadConvertPage } from "./LeadConvertPage";
 
 /**
  * The data a test can give when creating a lead. lastName and company are required.
@@ -19,54 +18,63 @@ export type LeadData = {
   leadSource?: string;
 };
 
-/**
- * Everything a test needs to do with Leads.
- * Gets openNew(), openList(), openDetailsTab(), openRelatedTab(), expectDetail(),
- * expectRelatedRecord() and toast from RecordPage.
- */
-export class LeadPage extends RecordPage {
+/** The Lead record page, its New popup and the Convert action. */
+export class LeadPage extends BasePage {
+  // ---- Locators: popup fields, by API name ----
+  private readonly NAME = "Lead.Name"; // compound: salutation picklist + firstName + lastName ⚠ confirm in your org
+  private readonly FIRST_NAME_INPUT = "firstName";
+  private readonly LAST_NAME_INPUT = "lastName";
+  private readonly COMPANY = "Lead.Company";
+  private readonly TITLE = "Lead.Title";
+  private readonly EMAIL = "Lead.Email";
+  private readonly STATUS = "Lead.Status";
+  private readonly LEAD_SOURCE = "Lead.LeadSource";
+
+  private readonly convertPage: LeadConvertPage;
+
   constructor(page: Page) {
     super(page, "Lead", "Lead");
+    this.convertPage = new LeadConvertPage(page);
   }
 
+  // ---- Actions ----
+
   async create(lead: LeadData) {
-    const popup = await this.openNew();
+    await this.openNew();
 
+    // Salutation is a picklist inside the compound Name field.
     if (lead.salutation)
-      await popup.picklist("Salutation").select(lead.salutation);
+      await this.selectPicklist(this.NAME, lead.salutation);
     if (lead.firstName)
-      await popup.textField("First Name").fill(lead.firstName);
-    await popup.textField("Last Name").fill(lead.lastName);
-    await popup.textField("Company").fill(lead.company);
-    if (lead.title) await popup.textField("Title").fill(lead.title);
-    if (lead.email) await popup.textField("Email").fill(lead.email);
-    if (lead.status) await popup.picklist("Lead Status").select(lead.status);
-    if (lead.leadSource)
-      await popup.picklist("Lead Source").select(lead.leadSource);
+      await this.fillInnerInput(this.NAME, this.FIRST_NAME_INPUT, lead.firstName);
+    await this.fillInnerInput(this.NAME, this.LAST_NAME_INPUT, lead.lastName);
+    await this.fillText(this.COMPANY, lead.company);
+    if (lead.title) await this.fillText(this.TITLE, lead.title);
+    if (lead.email) await this.fillText(this.EMAIL, lead.email);
+    if (lead.status) await this.selectPicklist(this.STATUS, lead.status);
+    if (lead.leadSource) await this.selectPicklist(this.LEAD_SOURCE, lead.leadSource);
 
-    await popup.save();
-    await this.toast.expectMessage(lead.lastName); // straight after Save, before it fades
+    await this.saveModal();
+    await this.expectToast(lead.lastName); // straight after Save, before it fades
   }
 
   /** Converts the open lead into a new Account, Contact and Opportunity (all "Create New"). */
   async convert(opportunityName?: string) {
-    await new ActionMenu(this.page).run("Convert");
-    const dialog = new LeadConvertDialog(this.page);
-    await dialog.expectOpen();
-    if (opportunityName) await dialog.setOpportunityName(opportunityName);
-    await dialog.convert(); // waits for "Your lead has been converted"
+    await this.runRecordAction("Convert");
+    await this.convertPage.expectOpen();
+    if (opportunityName) await this.convertPage.setOpportunityName(opportunityName);
+    await this.convertPage.convert(); // waits for "Your lead has been converted"
   }
 
   /** On the success screen: checks there is a link to each new record. */
   async expectConverted(...recordNames: string[]) {
-    const dialog = new LeadConvertDialog(this.page);
     for (const name of recordNames) {
-      await dialog.expectRecordLink(name);
+      await this.convertPage.expectRecordLink(name);
     }
   }
 
   /** On the success screen: opens one of the new records. */
   async openConvertedRecord(recordName: string) {
-    await new LeadConvertDialog(this.page).recordLink(recordName).click();
+    await this.convertPage.recordLink(recordName).click();
   }
 }

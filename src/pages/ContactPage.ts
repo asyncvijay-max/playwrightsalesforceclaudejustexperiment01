@@ -1,6 +1,5 @@
 import { Page } from "@playwright/test";
-import { RecordPage } from "./RecordPage";
-import { DetailField } from "../components/DetailField";
+import { BasePage } from "./BasePage";
 
 /** The data a test can give when creating a contact. Only lastName is required. */
 export type ContactData = {
@@ -11,11 +10,16 @@ export type ContactData = {
   accountName?: string; // must be an Account that already exists in the org
 };
 
-/**
- * Everything a test needs to do with Contacts.
- * Gets openNew(), openDetailsTab(), expectDetail() and toast from RecordPage.
- */
-export class ContactPage extends RecordPage {
+/** The Contact record page and its New popup. */
+export class ContactPage extends BasePage {
+  // ---- Locators: popup fields, by API name ----
+  private readonly NAME = "Contact.Name"; // compound: firstName + lastName inputs ⚠ confirm in your org
+  private readonly FIRST_NAME_INPUT = "firstName";
+  private readonly LAST_NAME_INPUT = "lastName";
+  private readonly EMAIL = "Contact.Email";
+  private readonly PHONE = "Contact.Phone";
+  private readonly ACCOUNT = "Contact.AccountId";
+
   constructor(page: Page) {
     super(page, "Contact", "Contact");
   }
@@ -26,26 +30,24 @@ export class ContactPage extends RecordPage {
     return `${contact.firstName} ${contact.lastName}`;
   }
 
+  // ---- Actions ----
+
   async create(contact: ContactData) {
-    const popup = await this.openNew();
+    await this.openNew();
 
     if (contact.firstName)
-      await popup.textField("First Name").fill(contact.firstName);
-    await popup.textField("Last Name").fill(contact.lastName);
-    if (contact.email) await popup.textField("Email").fill(contact.email);
-    if (contact.phone) await popup.textField("Phone").fill(contact.phone);
-    if (contact.accountName)
-      await popup.lookup("Account Name").select(contact.accountName);
+      await this.fillInnerInput(this.NAME, this.FIRST_NAME_INPUT, contact.firstName);
+    await this.fillInnerInput(this.NAME, this.LAST_NAME_INPUT, contact.lastName);
+    if (contact.email) await this.fillText(this.EMAIL, contact.email);
+    if (contact.phone) await this.fillText(this.PHONE, contact.phone);
+    if (contact.accountName) await this.selectLookup(this.ACCOUNT, contact.accountName);
 
-    await popup.save();
-    await this.toast.expectMessage(ContactPage.fullName(contact)); // straight after Save, before it fades
+    await this.saveModal();
+    await this.expectToast(ContactPage.fullName(contact)); // straight after Save, before it fades
   }
 
   /** On the Details tab: follows the Account Name link to the contact's account. */
   async openAccount(accountName: string) {
-    await this.openDetailsTab();
-    await new DetailField(this.page, "Account Name").root
-      .getByRole("link", { name: accountName, exact: true })
-      .click();
+    await this.openDetailLink("Account Name", accountName);
   }
 }
